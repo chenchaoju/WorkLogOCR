@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>截图报工识别助手</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --ink: #0f3d3e;
+      --paper: #f7f5f0;
+      --gold: #e9b44c;
+      --gold-dark: #d4a03f;
+      --danger: #c0392b;
+      --danger-light: #fdecea;
+      --text: #1f2d2d;
+      --muted: #6b7b7b;
+      --border: #d8d4cc;
+      --shadow: 0 24px 70px rgba(15, 61, 62, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Noto Sans SC", sans-serif;
+      background: var(--paper);
+      color: var(--text);
+      line-height: 1.6;
+      display: flex;
+      justify-content: center;
+      padding: 48px 20px;
+      background-image:
+        radial-gradient(circle at 10% 20%, rgba(233, 180, 76, 0.08) 0%, transparent 35%),
+        radial-gradient(circle at 90% 80%, rgba(15, 61, 62, 0.06) 0%, transparent 35%);
+    }
+
+    .container {
+      width: 100%;
+      max-width: 720px;
+      animation: fadeUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 36px;
+      animation: fadeUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+    }
+
+    h1 {
+      font-family: "Noto Serif SC", serif;
+      font-size: clamp(2rem, 5vw, 2.75rem);
+      font-weight: 700;
+      color: var(--ink);
+      margin: 0 0 10px;
+      letter-spacing: 0.04em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 1rem;
+      margin: 0;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 24px;
+      padding: 32px;
+      box-shadow: var(--shadow);
+      animation: fadeUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+    }
+
+    .month-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .month-row label {
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .month-row input {
+      width: 96px;
+      padding: 10px 14px;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 1rem;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .month-row input:focus {
+      border-color: var(--gold);
+    }
+
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 20px;
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      background: rgba(247, 245, 240, 0.5);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      border-color: var(--gold);
+      background: rgba(233, 180, 76, 0.08);
+      transform: translateY(-2px);
+    }
+
+    .drop-zone input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .upload-icon {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 16px;
+      color: var(--gold);
+    }
+
+    .drop-zone h3 {
+      margin: 0 0 8px;
+      font-size: 1.15rem;
+      color: var(--ink);
+    }
+
+    .drop-zone p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .preview {
+      margin-top: 24px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      animation: scaleIn 0.4s ease both;
+    }
+
+    .preview img {
+      display: block;
+      width: 100%;
+      max-height: 360px;
+      object-fit: contain;
+      background: #fff;
+    }
+
+    .preview-meta {
+      padding: 12px 16px;
+      font-size: 0.875rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .progress-wrap {
+      margin-top: 28px;
+      display: none;
+    }
+
+    .progress-wrap.active {
+      display: block;
+      animation: fadeUp 0.4s ease both;
+    }
+
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 0.95rem;
+    }
+
+    .progress-status {
+      color: var(--muted);
+    }
+
+    .progress-percent {
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .progress-bar {
+      height: 10px;
+      background: #e9e6df;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--gold) 0%, var(--gold-dark) 100%);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    .result {
+      margin-top: 28px;
+      display: none;
+    }
+
+    .result.active {
+      display: block;
+      animation: slideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .result-label {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 12px;
+    }
+
+    .result-card {
+      background: var(--paper);
+      border-radius: 20px;
+      padding: 24px;
+      border-left: 6px solid var(--gold);
+    }
+
+    .result-text {
+      font-size: 1.15rem;
+      line-height: 1.8;
+      color: var(--text);
+      margin: 0 0 16px;
+    }
+
+    .zero-alert {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .zero-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      background: var(--danger-light);
+      color: var(--danger);
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    .actions {
+      margin-top: 20px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: 999px;
+      border: none;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+    }
+
+    .btn-primary {
+      background: var(--gold);
+      color: var(--ink);
+      box-shadow: 0 8px 24px rgba(233, 180, 76, 0.35);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 12px 30px rgba(233, 180, 76, 0.45);
+      background: var(--gold-dark);
+    }
+
+    .btn-secondary {
+      background: #fff;
+      color: var(--ink);
+      border: 2px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--gold);
+      background: rgba(233, 180, 76, 0.06);
+    }
+
+    .raw-text {
+      margin-top: 20px;
+      padding: 16px;
+      background: #fff;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--muted);
+      max-height: 180px;
+      overflow: auto;
+      white-space: pre-wrap;
+      display: none;
+    }
+
+    .raw-text.active {
+      display: block;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%) translateY(120%);
+      background: var(--ink);
+      color: #fff;
+      padding: 12px 24px;
+      border-radius: 999px;
+      font-weight: 500;
+      box-shadow: 0 12px 40px rgba(15, 61, 62, 0.25);
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 100;
+    }
+
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 28px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      animation: fadeUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.3s both;
+    }
+
+    @keyframes fadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(24px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes scaleIn {
+      from {
+        opacity: 0;
+        transform: scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(40px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+
+    .breathing {
+      animation: pulse 1.6s ease-in-out infinite;
+    }
+
+    @media (max-width: 520px) {
+      body { padding: 28px 16px; }
+      .card { padding: 22px; }
+      h1 { font-size: 1.75rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>截图报工识别助手</h1>
+      <p class="subtitle">上传报工截图，一键生成汇总文案</p>
+    </header>
+
+    <main class="card">
+      <div class="month-row">
+        <label for="monthInput">统计月份</label>
+        <input id="monthInput" type="number" min="1" max="12" value="7" />
+        <span style="color: var(--muted); font-size: 0.9rem;">月</span>
+      </div>
+
+      <div class="drop-zone" id="dropZone">
+        <input type="file" id="fileInput" accept="image/png, image/jpeg, image/jpg, image/webp" />
+        <div class="upload-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+        </div>
+        <h3>点击或拖拽上传截图</h3>
+        <p>支持 PNG、JPG、JPEG、WebP 格式</p>
+      </div>
+
+      <div class="preview" id="preview" style="display: none;">
+        <img id="previewImg" src="" alt="上传的截图预览" />
+        <div class="preview-meta">
+          <span id="fileName"></span>
+          <button class="btn btn-secondary" id="reuploadBtn" type="button">重新上传</button>
+        </div>
+      </div>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-header">
+          <span class="progress-status breathing" id="progressStatus">正在初始化识别引擎...</span>
+          <span class="progress-percent" id="progressPercent">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+
+      <div class="result" id="result">
+        <div class="result-label">识别结果</div>
+        <div class="result-card">
+          <p class="result-text" id="resultText"></p>
+          <div class="zero-alert" id="zeroAlert"></div>
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" id="copyBtn" type="button">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            复制结果
+          </button>
+          <button class="btn btn-secondary" id="toggleRawBtn" type="button">查看原始识别文本</button>
+        </div>
+        <pre class="raw-text" id="rawText"></pre>
+      </div>
+    </main>
+
+    <footer>Powered by Tesseract.js · 纯前端本地识别，图片不会上传到服务器</footer>
+  </div>
+
+  <div class="toast" id="toast">已复制到剪贴板</div>
+
+  <script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const preview = document.getElementById('preview');
+    const previewImg = document.getElementById('previewImg');
+    const fileName = document.getElementById('fileName');
+    const reuploadBtn = document.getElementById('reuploadBtn');
+    const progressWrap = document.getElementById('progressWrap');
+    const progressStatus = document.getElementById('progressStatus');
+    const progressPercent = document.getElementById('progressPercent');
+    const progressFill = document.getElementById('progressFill');
+    const result = document.getElementById('result');
+    const resultText = document.getElementById('resultText');
+    const zeroAlert = document.getElementById('zeroAlert');
+    const copyBtn = document.getElementById('copyBtn');
+    const toggleRawBtn = document.getElementById('toggleRawBtn');
+    const rawText = document.getElementById('rawText');
+    const monthInput = document.getElementById('monthInput');
+    const toast = document.getElementById('toast');
+
+    let currentFile = null;
+    let currentRawText = '';
+
+    const INVALID_NAMES = new Set([
+      '本人', '本部门', '直属领导', '报工类型', '总报工件数', '当月件数',
+      '当天件数', '查询日期', '最近打卡时间', '部门名', '序号', '制造报工',
+      '一厂线割', '东莞海雅特', '海雅特工业', '当月未报', '班次'
+    ]);
+
+    // 常见中文姓氏，用于从表格第二列准确定位员工姓名
+    const SURNAMES = new Set([
+      '李','王','张','刘','陈','杨','赵','黄','周','吴','徐','孙','胡','朱','高','林','何','郭','马','罗',
+      '梁','宋','郑','谢','韩','唐','冯','于','董','萧','程','曹','袁','邓','许','傅','沈','曾','彭','吕',
+      '苏','卢','蒋','蔡','贾','丁','魏','薛','叶','阎','余','潘','杜','戴','夏','钟','汪','田','任','姜',
+      '范','方','石','姚','谭','廖','邹','熊','金','陆','郝','孔','白','崔','康','毛','邱','秦','江','史',
+      '顾','侯','邵','孟','龙','万','段','雷','钱','汤','尹','黎','易','常','武','乔','贺','赖','龚','文'
+    ]);
+
+    function getMonth() {
+      const m = parseInt(monthInput.value, 10);
+      return Number.isFinite(m) && m >= 1 && m <= 12 ? m : new Date().getMonth() + 1;
+    }
+
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    function resetUI() {
+      result.classList.remove('active');
+      rawText.classList.remove('active');
+      rawText.textContent = '';
+      zeroAlert.innerHTML = '';
+      progressWrap.classList.remove('active');
+      progressFill.style.width = '0%';
+      progressPercent.textContent = '0%';
+      toggleRawBtn.textContent = '查看原始识别文本';
+    }
+
+    function handleFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('请上传图片文件');
+        return;
+      }
+      currentFile = file;
+      resetUI();
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        previewImg.src = e.target.result;
+        preview.style.display = 'block';
+        fileName.textContent = file.name;
+        dropZone.style.display = 'none';
+        runOCR(e.target.result);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      handleFile(file);
+    });
+    fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+    reuploadBtn.addEventListener('click', () => fileInput.click());
+
+    async function runOCR(imageSrc) {
+      progressWrap.classList.add('active');
+      progressStatus.textContent = '正在初始化识别引擎...';
+      progressStatus.classList.add('breathing');
+
+      try {
+        const worker = await Tesseract.createWorker('chi_sim+eng', 1, {
+          logger: (m) => {
+            if (m.status === 'recognizing text') {
+              const pct = Math.round(m.progress * 100);
+              progressFill.style.width = `${pct}%`;
+              progressPercent.textContent = `${pct}%`;
+              progressStatus.textContent = '正在识别文字...';
+            } else if (m.status === 'loading language traineddata') {
+              const pct = Math.round(m.progress * 100);
+              progressFill.style.width = `${pct}%`;
+              progressPercent.textContent = `${pct}%`;
+              progressStatus.textContent = '正在加载中文识别模型（首次较慢）...';
+            } else if (m.status === 'initializing api') {
+              progressStatus.textContent = '正在初始化识别接口...';
+            }
+          },
+          errorHandler: (err) => console.error('Tesseract error:', err)
+        });
+
+        const { data: { text } } = await worker.recognize(imageSrc);
+        await worker.terminate();
+
+        currentRawText = text;
+        progressStatus.classList.remove('breathing');
+        progressStatus.textContent = '识别完成';
+        progressFill.style.width = '100%';
+        progressPercent.textContent = '100%';
+
+        renderResult(parseReportData(text));
+      } catch (err) {
+        console.error(err);
+        progressStatus.textContent = '识别失败，请重试';
+        progressStatus.classList.remove('breathing');
+        showToast('识别失败：' + err.message);
+      }
+    }
+
+    function parseReportData(text) {
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const records = [];
+      const seen = new Set();
+
+      for (const line of lines) {
+        // 仅去除中文字符之间的空格，避免姓名被拆散，同时保留数字间隔
+        const compactLine = line.replace(/([\u4e00-\u9fa5])\s+(?=[\u4e00-\u9fa5])/g, '$1');
+
+        // 按顺序匹配中文片段，取第一个以常见姓氏开头且不在禁用词中的作为员工姓名
+        const nameRegex = /[\u4e00-\u9fa5]{2,4}/g;
+        let name = null;
+        let nameMatch;
+        while ((nameMatch = nameRegex.exec(compactLine)) !== null) {
+          const candidate = nameMatch[0];
+          if (seen.has(candidate)) continue;
+          if (Array.from(INVALID_NAMES).some(inv => candidate.includes(inv) || inv.includes(candidate))) continue;
+          if (!SURNAMES.has(candidate[0])) continue;
+          name = candidate;
+          break;
+        }
+        if (!name) continue;
+
+        // 提取所有数字，但跳过“1、2、...”这类列表序号，避免与“制造报工”前的序号混淆
+        const rawNumbers = [];
+        const numRegex = /\d+/g;
+        let numMatch;
+        while ((numMatch = numRegex.exec(line)) !== null) {
+          const endIdx = numMatch.index + numMatch[0].length;
+          if (line[endIdx] === '、') continue;
+          rawNumbers.push(numMatch[0]);
+        }
+        if (rawNumbers.length < 3) continue;
+
+        const nums = rawNumbers.map(Number);
+
+        // 过滤候选数字：跳过行首小序号，排除明显年份/时间
+        const candidates = nums.filter((n, idx) => {
+          if (idx === 0 && n <= 100) return false;
+          return n >= 0 && n <= 10000;
+        });
+
+        // 表格列顺序：序号、总报工件数、当月件数、当天件数...
+        // 当月件数通常为姓名后的第二个数字
+        let count = candidates.length >= 2 ? candidates[1] : null;
+
+        // 兜底：如果第二个数字很小（< 5）而第三个数字合理，则可能是列偏移
+        if (count !== null && count < 5 && candidates.length >= 3 && candidates[2] >= 5) {
+          count = candidates[2];
+        }
+
+        if (count === null || !Number.isFinite(count)) continue;
+
+        seen.add(name);
+        records.push({ name, count });
+      }
+
+      const zeroNames = records.filter(r => r.count === 0).map(r => r.name);
+      return { records, zeroNames };
+    }
+
+    function renderResult({ records, zeroNames }) {
+      if (records.length === 0) {
+        resultText.textContent = '未能从截图中识别到报工记录，请检查图片清晰度或尝试重新上传。';
+        zeroAlert.innerHTML = '';
+        result.classList.add('active');
+        return;
+      }
+
+      const month = getMonth();
+      const parts = records.map(r => `${r.name}已报工${r.count}次`);
+      let text = `${month}月份报工情况：${parts.join('，')}。`;
+
+      if (zeroNames.length > 0) {
+        const zeroDesc = zeroNames.map(n => `${n}当月未报工，麻烦提醒一下`).join('；');
+        text += `其中，${zeroDesc}。`;
+      }
+
+      resultText.textContent = text;
+
+      zeroAlert.innerHTML = zeroNames.length
+        ? zeroNames.map(n => `<span class="zero-tag">⚠ ${n} 当月未报工</span>`).join('')
+        : '<span style="color: var(--muted); font-size: 0.95rem;">本月所有人都有报工记录</span>';
+
+      result.classList.add('active');
+    }
+
+    copyBtn.addEventListener('click', async () => {
+      const text = resultText.textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('已复制到剪贴板');
+      } catch {
+        showToast('复制失败，请手动复制');
+      }
+    });
+
+    toggleRawBtn.addEventListener('click', () => {
+      const isOpen = rawText.classList.toggle('active');
+      toggleRawBtn.textContent = isOpen ? '隐藏原始识别文本' : '查看原始识别文本';
+      rawText.textContent = currentRawText || '暂无原始识别文本';
+    });
+
+    monthInput.addEventListener('change', () => {
+      if (currentRawText) {
+        renderResult(parseReportData(currentRawText));
+      }
+    });
+  </script>
+</body>
+</html>
